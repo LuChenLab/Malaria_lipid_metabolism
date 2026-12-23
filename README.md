@@ -6,7 +6,7 @@ This repository includes:
 
 1. 📊 **Malaria Lipid Metabolism Analysis** — A computational pipeline based on single-cell RNA-seq and bulk RNA-seq to identify conserved lipid metabolism-related genes in *Plasmodium* species and prioritize functional candidates for downstream validation.
 
-2. 🤖 **MRS (Metabolism-Related Score) R Package** — A machine learning framework built on Spy-PU learning (Spy-based positive-unlabeled learning), designed for gene classification in datasets containing only positive samples. Includes model comparison, feature selection, and final model training.
+2. 🤖 **MRS (Metabolism-Related Score) R Package** — A machine learning framework built on Spy-PU learning (Spy-based positive-unlabeled learning), designed for gene classification in datasets containing only positive samples. Includes reliable-negative identification, ablation-first feature selection, and final XGBoost tuning.
 
 ---
 
@@ -33,7 +33,6 @@ This folder contains core datasets used throughout the analysis, including singl
 | `01_01_Pb_10X/`            | Single-cell RNA-seq dataset of *Plasmodium berghei*, including raw gene expression matrix and cell-level phenotype annotations. Data sourced from the [Malaria Cell Atlas](https://www.malariacellatlas.org). |
 | `01_01_Pf_10X/`            | Single-cell RNA-seq dataset of *Plasmodium falciparum*, including raw gene expression matrix and cell-level phenotype annotations. Data sourced from the [Malaria Cell Atlas](https://www.malariacellatlas.org). |
 | `01_03_Gene_Orth_Data.Rds` | One-to-one ortholog mapping between *P. berghei* and *P. falciparum*, enabling cross-species gene name translation. |
-| `03_Gene.xlsx`             | Curated list of lipid metabolism-related genes for pathway analysis and candidate selection. |
 | `03_GeneInfo_forML.Rds`    | Feature matrix with gene-level annotations and binary labels used as input for the MRS model. |
 | `04_raw_counts.txt`        | Bulk RNA-seq raw count matrix from the CAP knockout experiment (phenotype data not available). |
 
@@ -44,7 +43,7 @@ The analysis scripts are organized by module prefix:
 
 - `01_` scripts: Single-cell preprocessing, Seurat object construction, scmap-based annotation, and transcriptomic feature analysis.
 - `02_` scripts: Gene temporal expression analysis using [Mfuzz](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC2139991/), aimed at identifying conserved trophozoite-stage upregulated genes.
-- `03_` scripts: Target gene prioritization using the MRS package.
+- `03_` scripts: Expression analysis of lipid metabolism-related genes. Machine learning-based gene prioritization is provided by the MRS package (see Section 2).
 - `04_` scripts: Differential expression (DE) analysis of CAP knockout bulk RNA-seq data using [DESeq2](https://genomebiology.biomedcentral.com/articles/10.1186/s13059-014-0550-8).
 
 | Script | Description |
@@ -57,7 +56,6 @@ The analysis scripts are organized by module prefix:
 | `02_02_Mfuzz_Pf.Rmd` | Temporal expression clustering for *P. falciparum* using Mfuzz. |
 | `02_03_Mfuzz_Conclusion.Rmd` | Summary and comparison of dynamic gene expression patterns. |
 | `03_01_LipidGene_expression.Rmd` | Expression analysis of lipid metabolism-related genes. |
-| `03_02_ML_for_candidate_gene.Rmd` | Machine learning-based gene scoring and selection using the MRS package. |
 | `04_DESeq2.Rmd` | Differential expression analysis for CAP knockout using DESeq2. |
 
 
@@ -73,74 +71,60 @@ This folder contains `.Rds` files with processed results from each major analysi
 | `02_01_pb_mfuzz_df.Rds`, `02_02_pf_mfuzz_df.Rds` | Preprocessed expression matrices used in Mfuzz analysis. |
 | `02_01_pb_mfuzz_gene.Rds`, `02_01_pf_mfuzz_gene.Rds` | Final selected conserved stage-enriched genes. |
 | `02_01_pb_mfuzz_plotdata.Rds`, `02_01_pf_mfuzz_plotdata.Rds` | Processed data for Mfuzz cluster visualization. |
-| `03_02_PosNegData.Rds` | Dataset for the MRS-based gene prioritization model. |
 
 ---
 
 ## 🤖 2. MRS: Metabolism-Related Score Model
 
-MRS is a machine learning package built on [`caret`](https://github.com/topepo/caret), tailored for positive-only binary classification tasks.  
-All source files and detailed function documentation are available in the `/MRS_package` folder.
+MRS (version 2.0.0) is an R package built on [`caret`](https://github.com/topepo/caret) and XGBoost for gene prioritization when **only positive (labeled) genes are available**. The package tarball, tutorial source, and rendered tutorial are in the [`MRS_Package/`](MRS_Package/) folder.
 
-It implements a **Spy-PU learning** pipeline to identify reliable negatives, compares 10 classifiers, supports ablation-based feature selection, and provides end-to-end model evaluation.
+Given a feature matrix and a list of positive genes, a single call to `MRS_pipeline()` runs the locked pipeline:
+1. Stratified 70/30 train/test split locked first (default seed 121212); the test partition is never used during model development.
+2. Global-median imputation of missing feature values.
+3. Spy-based positive-unlabeled (PU) learning to identify reliable negatives from the unlabeled genes.
+4. Ablation-first feature selection with base XGBoost (feature importance -> top-K subsets scored by 10-fold CV -> best K).
+5. Full XGBoost hyperparameter tuning on the selected features, followed by candidate scoring and ranking.
 
-<div align="center">
-  <img src="image/02_MRS.png" alt="MRS R package workflow" width="1600"/>
-  <p><strong>Figure 2.</strong> Workflow of the MRS package for Spy-PU learning-based gene classification.</p>
-</div>
-
+In the reference example (K4C3_GO: 24 positive genes, 177 conserved candidates, seed 121212), the pipeline selects K = 15 features and recovers the target gene **CAP (PF3D7_1368000)** at **rank 6** in the reference environment (R 4.0.2, caret 6.0-90). Exact XGBoost cross-validation rankings may vary slightly with other caret/xgboost versions.
 
 ### ⚙️ Key Features
 
-- Spy-PU learning with tunable parameters
-- Model comparison (XGBoost, RF, SVM, etc.)
-- Feature selection via ablation (optional)
-- Final model tuning + performance visualization
+- Positive-only input: just supply a feature matrix and positive gene IDs
+- Spy-PU learning with inner grid search for reliable-negative identification
+- Ablation-first feature selection (K chosen automatically by CV)
+- Final XGBoost tuning, candidate ranking, and built-in visualization helpers
+- Reference vectors bundled in the package: `positive_genes_K4C3GO` and `candidates_177`
 
 ## 💻 Environment & Dependencies
-The MRS package was developed under R version 4.0.2, and depends on core packages including caret, pROC, PRROC, and doParallel, among others. Please refer to the package DESCRIPTION file for a complete list and version requirements.
+The reference analysis was run under R version 4.0.2 (caret 6.0-90). The package depends on R (>= 4.0.2), caret, xgboost, pROC, PRROC, e1071, data.table, foreach, and doParallel; see the package DESCRIPTION file for details.
 
 ## 🚀 Getting Started
 
 ```r
-# Install from source
-devtools::install_local("MRS_1.0.0.tar.gz")
+# Install from the repository root
+install.packages("MRS_Package/MRS_2.0.0.tar.gz", repos = NULL, type = "source")
+library(MRS)
 
-# Step 1: Find optimal PU-learning parameters using spy strategy
-pu_param <- Tune_spy_pu(data = my_data)
+# Bundled reference example (or use your own feature matrix and positive IDs)
+feature_data <- Standardize_features(readRDS("Data/03_GeneInfo_forML.Rds"))
+data(positive_genes_K4C3GO)
+data(candidates_177)
 
-# Step 2: Identify reliable negatives using selected PU-learning parameters
-pu_data <- Identify_reliable_negatives(data = my_data)
+result <- MRS_pipeline(
+  feature_data,
+  positive_ids  = positive_genes_K4C3GO,
+  candidate_ids = candidates_177,
+  seed          = 121212,
+  target_id     = "PF3D7_1368000"  # CAP
+)
 
-# Step 3: Prepare training and testing datasets
-prep <- Prepare_classification_data(pu_data)
-
-# Step 4: Train and compare multiple models, evaluate performance
-models <- Train_multiple_models(prepared_data = prep)
-
-# Evaluate training performance across models
-train_eval <- Evaluate_train_performance(models, prepared_data = prep)
-
-# Evaluate test performance across models
-test_eval <- Evaluate_test_performance(models, prepared_data = prep)
-
-# Step 5 (Optional): Perform feature ablation to identify key predictors
-fs_result <- Feature_selection_ablation(prepared_data = prep, model_name = "XX")
-
-# Step 6: Tune hyperparameters and finalize best model
-final_model <- Tune_model_eval(prepared_data = fs_result, model_name = "XX")
-
-# Plot AUROC and AUPRC curves
-Plot_roc_curves(final_model$train_roc_list, final_model$test_roc, title = "ROC Curves")
-Plot_pr_curves(final_model$train_pr_list, final_model$test_pr, title = "Precision-Recall Curves")
+head(result$scores, 10)
+Plot_feature_importance(result)
+Plot_rank(result$scores, top_n = 20, target_id = "PF3D7_1368000")
 ```
-## 🔹 Examples
 
-Detailed examples for running **MRS** — including data preparation, step-by-step execution, and result visualization — are available in the [Wiki](https://github.com/LuChenLab/Malarialipidmetabolism/wiki).  
-You can find:  
-- **Input data formats** and preprocessing steps  
-- **Command-line** and **R script** usage examples  
-- **Sample output** interpretation and visualization guides  
+## 🔹 Examples
+A full step-by-step walkthrough with the reference example is available in [`MRS_Package/Tutorial.md`](MRS_Package/Tutorial.md). Additional background is also available in the [Wiki](https://github.com/LuChenLab/Malarialipidmetabolism/wiki).
 
 ---
 

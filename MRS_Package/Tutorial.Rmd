@@ -4,7 +4,7 @@ output: html_document
 ---
 
 <p style="font-size: 130%; font-weight: bold; color: black; line-height: 1.6; text-align: justify;">
-This is a quick walkthrough of the MRS pipeline (version 2.0.0) for prioritizing metabolism-related genes in <em>Plasmodium falciparum</em>. MRS is built for the common situation in gene prioritization where only positive (labeled) genes are available. The pipeline is locked: a stratified 70/30 train/test split is fixed first (default seed 121212) and the held-out test partition is never touched during development; missing values are imputed by the global feature median; reliable negatives are identified from the unlabeled majority by Spy-based positive-unlabeled (PU) learning; features are selected ablation-first with a base XGBoost model; and the final XGBoost model is trained by full hyperparameter tuning on the selected features. Starting from a feature matrix and a list of positive genes, a single call to <code>MRS_pipeline()</code> runs the entire analysis and returns the scored candidate ranking. In our reference example (seed 121212, K4C3_GO positive set, 177 candidates), the target gene CAP (PF3D7_1368000) is recovered at rank 6 of the 177 candidates in the reference environment (R 4.0.2, caret 6.0-90).
+This is a quick walkthrough of the MRS pipeline (version 2.0.0) for prioritizing metabolism-related genes in <em>Plasmodium falciparum</em>. MRS is built for the common situation in gene prioritization where only positive (labeled) genes are available. The pipeline is locked: a stratified 70/30 train/test split is fixed first (internal default seed) and the held-out test partition is never touched during development; missing values are imputed by the global feature median; reliable negatives are identified from the unlabeled majority by Spy-based positive-unlabeled (PU) learning; features are selected ablation-first with a base XGBoost model; and the final XGBoost model is trained by full hyperparameter tuning on the selected features. Starting from a feature matrix and a list of positive genes, a single call to <code>MRS_pipeline()</code> runs the entire analysis and returns the scored candidate ranking. In our reference example (K4C3_GO positive set, 177 candidates, package default seed), the target gene CAP (PF3D7_1368000) is recovered at rank 6 of the 177 candidates in the reference environment (R 4.0.2, caret 6.0-90).
 </p>
 
 ```{r setup, include=FALSE}
@@ -46,7 +46,6 @@ result <- MRS_pipeline(
   feature_data,
   positive_ids  = positive_genes_K4C3GO,
   candidate_ids = candidates_177,
-  seed          = 121212,   # reference seed
   split_ratio   = 0.7,      # reference gi7 scheme
   n_cores       = 2,        # PSOCK workers
   target_id     = "PF3D7_1368000"  # CAP, reported in the summary
@@ -61,7 +60,7 @@ result$summary
 ```
 
 ## 3.2. Top-ranked candidates
-`result$scores` holds the full 177-gene ranking. With the reference settings (seed 121212, XGBoost ablation-first then tuning), the pipeline selects K = 15 features and recovers the target gene CAP (PF3D7_1368000) at rank **6** in the reference environment (R 4.0.2, caret 6.0-90). Note that exact XGBoost cross-validation results can vary slightly across different caret/xgboost builds even with the same seed, whereas the split, imputation, and Spy-PU stages are deterministic.
+`result$scores` holds the full 177-gene ranking. With the reference settings (package default seed, XGBoost ablation-first then tuning), the pipeline selects K = 15 features and recovers the target gene CAP (PF3D7_1368000) at rank **6** in the reference environment (R 4.0.2, caret 6.0-90). Note that exact XGBoost cross-validation results can vary slightly across different caret/xgboost builds even with the same seed, whereas the split, imputation, and Spy-PU stages are deterministic.
 ```{r}
 head(result$scores, 10)
 result$scores[result$scores$ID == "PF3D7_1368000", ]

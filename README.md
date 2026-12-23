@@ -79,13 +79,13 @@ This folder contains `.Rds` files with processed results from each major analysi
 MRS (version 2.0.0) is an R package built on [`caret`](https://github.com/topepo/caret) and XGBoost for gene prioritization when **only positive (labeled) genes are available**. The package tarball, tutorial source, and rendered tutorial are in the [`MRS_Package/`](MRS_Package/) folder.
 
 Given a feature matrix and a list of positive genes, a single call to `MRS_pipeline()` runs the locked pipeline:
-1. Stratified 70/30 train/test split locked first (default seed 121212); the test partition is never used during model development.
+1. Stratified 70/30 train/test split locked first (internal default seed, user-adjustable via `seed`); the test partition is never used during model development.
 2. Global-median imputation of missing feature values.
 3. Spy-based positive-unlabeled (PU) learning to identify reliable negatives from the unlabeled genes.
 4. Ablation-first feature selection with base XGBoost (feature importance -> top-K subsets scored by 10-fold CV -> best K).
 5. Full XGBoost hyperparameter tuning on the selected features, followed by candidate scoring and ranking.
 
-In the reference example (K4C3_GO: 24 positive genes, 177 conserved candidates, seed 121212), the pipeline selects K = 15 features and recovers the target gene **CAP (PF3D7_1368000)** at **rank 6** in the reference environment (R 4.0.2, caret 6.0-90). Exact XGBoost cross-validation rankings may vary slightly with other caret/xgboost versions.
+In the reference example (K4C3_GO: 24 positive genes, 177 conserved candidates, package default seed), the pipeline selects K = 15 features and recovers the target gene **CAP (PF3D7_1368000)** at **rank 6** in the reference environment (R 4.0.2, caret 6.0-90). Exact XGBoost cross-validation rankings may vary slightly with other caret/xgboost versions.
 
 ### ⚙️ Key Features
 
@@ -114,7 +114,6 @@ result <- MRS_pipeline(
   feature_data,
   positive_ids  = positive_genes_K4C3GO,
   candidate_ids = candidates_177,
-  seed          = 121212,
   target_id     = "PF3D7_1368000"  # CAP
 )
 

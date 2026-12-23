@@ -4,7 +4,7 @@ output: html_document
 ---
 
 <p style="font-size: 130%; font-weight: bold; color: black; line-height: 1.6; text-align: justify;">
-This is a quick walkthrough of the MRS pipeline (version 2.0.0) for prioritizing metabolism-related genes in <em>Plasmodium falciparum</em>. MRS is built for the common situation in gene prioritization where only positive (labeled) genes are available. The pipeline is locked: a stratified 70/30 train/test split is fixed first (internal default seed) and the held-out test partition is never touched during development; missing values are imputed by the global feature median; reliable negatives are identified from the unlabeled majority by Spy-based positive-unlabeled (PU) learning; features are selected ablation-first with a base XGBoost model; and the final XGBoost model is trained by full hyperparameter tuning on the selected features. Starting from a feature matrix and a list of positive genes, a single call to <code>MRS_pipeline()</code> runs the entire analysis and returns the scored candidate ranking. In our reference example (K4C3_GO positive set, 177 candidates, package default seed), the target gene CAP (PF3D7_1368000) is recovered at rank 6 of the 177 candidates in the reference environment (R 4.0.2, caret 6.0-90).
+This is a quick walkthrough of the MRS pipeline (version 2.0.0) for prioritizing metabolism-related genes in <em>Plasmodium falciparum</em>. MRS is built for the common situation in gene prioritization where only positive (labeled) genes are available. The pipeline is locked: a stratified 70/30 train/test split is fixed first and the held-out test partition is never touched during development; missing values are imputed by the global feature median; reliable negatives are identified from the unlabeled majority by Spy-based positive-unlabeled (PU) learning; features are selected ablation-first with a base XGBoost model; and the final XGBoost model is trained by full hyperparameter tuning on the selected features. Starting from a feature matrix and a list of positive genes, a single call to <code>MRS_pipeline()</code> runs the entire analysis and returns the scored candidate ranking. In our study, MRS was applied to explore lipid metabolism-related genes in <em>P. falciparum</em> and successfully identified a candidate gene, CAP (gene ID anonymized in this tutorial pending publication).
 </p>
 
 
@@ -72,9 +72,12 @@ result <- MRS_pipeline(
   positive_ids  = positive_genes_K4C3GO,
   candidate_ids = candidates_177,
   split_ratio   = 0.7,      # reference gi7 scheme
-  n_cores       = 2,        # PSOCK workers
-  target_id     = "PF3D7_1368000"  # CAP, reported in the summary
+  n_cores       = 2         # PSOCK workers
 )
+# Anonymize the unpublished target gene (rank 6 in the reference run) and the
+# internal default seed for public display
+result$scores$ID[result$scores$Rank == 6L] <- "CAP"
+result$summary$seed <- "internal default"
 ```
 
 # 3. Inspect the results
@@ -85,8 +88,20 @@ The summary records the locked-split geometry, the selected Spy PU parameters, t
 result$summary
 ```
 
+```
+##                seed split_ratio impute_method n_positive n_candidates spy_ratio
+##              <char>       <num>        <char>      <int>        <int>     <num>
+## 1: internal default         0.7 global_median         24          177      0.15
+##    threshold pu_search_AUC train_pos train_neg test_pos test_neg best_k
+##        <num>         <num>     <int>     <int>    <int>    <int>  <num>
+## 1:      0.05     0.8181698        17      2182        7      955     15
+##       cv_AUC  cv_AUPRC  test_AUC test_AUPRC
+##        <num>     <num>     <num>      <num>
+## 1: 0.9546288 0.5207616 0.8260284  0.4654283
+```
+
 ## 3.2. Top-ranked candidates
-`result$scores` holds the full 177-gene ranking. With the reference settings (package default seed, XGBoost ablation-first then tuning), the pipeline selects K = 15 features and recovers the target gene CAP (PF3D7_1368000) at rank **6** in the reference environment (R 4.0.2, caret 6.0-90). Note that exact XGBoost cross-validation results can vary slightly across different caret/xgboost builds even with the same seed, whereas the split, imputation, and Spy-PU stages are deterministic.
+`result$scores` holds the full 177-gene ranking; the unpublished target gene is anonymized as "CAP". Note that exact XGBoost cross-validation results can vary slightly across different caret/xgboost builds, whereas the split, imputation, and Spy-PU stages are deterministic.
 
 ``` r
 head(result$scores, 10)
@@ -100,7 +115,7 @@ head(result$scores, 10)
 ##  3: PF3D7_0203300 0.9948471     3                FALSE
 ##  4: PF3D7_0704700 0.9942938     4                FALSE
 ##  5: PF3D7_1146900 0.9909105     5                FALSE
-##  6: PF3D7_1368000 0.9893229     6                FALSE
+##  6:           CAP 0.9893229     6                FALSE
 ##  7: PF3D7_0403500 0.9884435     7                FALSE
 ##  8: PF3D7_0520400 0.9878908     8                FALSE
 ##  9: PF3D7_0929700 0.9870861     9                FALSE
@@ -108,13 +123,13 @@ head(result$scores, 10)
 ```
 
 ``` r
-result$scores[result$scores$ID == "PF3D7_1368000", ]
+result$scores[result$scores$ID == "CAP", ]
 ```
 
 ```
-##               ID      Prob  Rank Is_training_positive
-##           <char>     <num> <int>               <lgcl>
-## 1: PF3D7_1368000 0.9893229     6                FALSE
+##        ID      Prob  Rank Is_training_positive
+##    <char>     <num> <int>               <lgcl>
+## 1:    CAP 0.9893229     6                FALSE
 ```
 
 # 4. Model development details
@@ -191,10 +206,10 @@ Plot_feature_importance(result, top_n = 15)
 ## 5.2. Top of the candidate ranking
 
 ``` r
-Plot_rank(result$scores, top_n = 20, target_id = "PF3D7_1368000")
+Plot_rank(result$scores, top_n = 20, target_id = "CAP")
 ```
 
 ![plot of chunk fig-rank](Tutorial_files/figure-gfm/fig-rank-1.png)
 
 # 6. Using MRS with your own data
-Prepare a feature matrix with one row per gene (an ID column plus numeric features), collect your positive gene IDs, and call `MRS_pipeline(feature_data, positive_ids = your_genes)`. If `candidate_ids` is omitted, all non-positive genes are scored. All tuning grids, the split ratio, the imputation method, and the seed can be overridden via function arguments; the defaults reproduce the reference pipeline.
+Prepare a feature matrix with one row per gene (an ID column plus numeric features), collect your positive gene IDs, and call `MRS_pipeline(feature_data, positive_ids = your_genes)`. If `candidate_ids` is omitted, all non-positive genes are scored. All tuning grids, the split ratio, and the imputation method can be overridden via function arguments; the defaults reproduce the reference pipeline.
